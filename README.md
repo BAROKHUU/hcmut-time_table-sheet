@@ -56,6 +56,7 @@ The app only asks for the `drive.file` scope, so it can only see files it create
 
 ```
 index.html                 The whole app (UI, parser, exporters)
+privacy.html               Privacy policy (linked from the app and the Google consent screen)
 scripts/build-config.mjs   Writes config.js (or dist/ for deploy) from GOOGLE_CLIENT_ID
 vercel.json                Vercel build settings
 .env.example               Template for .env

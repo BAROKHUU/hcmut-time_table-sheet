@@ -2,7 +2,7 @@
 //
 // Usage:
 //   node scripts/build-config.mjs        -> writes ./config.js (local dev)
-//   node scripts/build-config.mjs dist   -> writes dist/index.html + dist/config.js (deploy)
+//   node scripts/build-config.mjs dist   -> writes dist/ with index.html, privacy.html, config.js (deploy)
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
@@ -36,7 +36,9 @@ const output = [
 
 mkdirSync(outDir, { recursive: true });
 if (outDir !== root) {
-  copyFileSync(join(root, "index.html"), join(outDir, "index.html"));
+  for (const file of ["index.html", "privacy.html"]) {
+    copyFileSync(join(root, file), join(outDir, file));
+  }
 }
 writeFileSync(join(outDir, "config.js"), output);
 console.log(`Wrote ${outDir === root ? "config.js" : `${process.argv[2]}/`}`);
