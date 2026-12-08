@@ -1,0 +1,3 @@
+# Local config (generated from .env)
+.env
+config.js

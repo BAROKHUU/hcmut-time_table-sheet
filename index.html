@@ -1,0 +1,1008 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tạo thời khóa biểu Bách Khoa</title>
+    <meta
+      name="claude:search"
+      content="Công cụ tạo thời khóa biểu từ trang Đăng ký môn học Đại học Bách Khoa TP.HCM. Dán nội dung trang, xem lịch tô màu theo môn, sao chép sang Google Sheets hoặc tải file Excel."
+    />
+    <style>
+      body {
+        font-family: Roboto, Arial, sans-serif;
+        background: #f1f5f9;
+        color: #0f172a;
+        margin: 0;
+        padding: 20px 12px;
+      }
+      main,
+      section {
+        max-width: 760px;
+        margin: 0 auto 16px;
+        background: #fff;
+        border-radius: 14px;
+        padding: 20px;
+        box-shadow: 0 4px 20px #0001;
+      }
+      section {
+        max-width: none;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 22px;
+      }
+      p,
+      li {
+        color: #475569;
+        line-height: 1.5;
+      }
+      textarea,
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 10px;
+        font-size: 13px;
+        background: #fff;
+        color: #0f172a;
+      }
+      textarea {
+        height: 200px;
+        white-space: pre;
+      }
+      label {
+        display: block;
+        font-size: 13px;
+        margin: 10px 0;
+      }
+      button {
+        background: #1d4ed8;
+        color: #fff;
+        border: 0;
+        border-radius: 8px;
+        padding: 12px 18px;
+        font-size: 14px;
+        font-weight: bold;
+        cursor: pointer;
+        margin: 4px 6px 4px 0;
+      }
+      #tao {
+        width: 100%;
+      }
+      #xem {
+        overflow: auto;
+        margin-top: 12px;
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>📅 Tạo thời khóa biểu Bách Khoa</h1>
+      <p>
+        Mở trang Đăng ký môn học, nhấn <b>Ctrl+A → Ctrl+C</b>, rồi dán vào ô
+        dưới.<br />🔒 Dữ liệu chỉ được xử lý trong trình duyệt của bạn, không
+        gửi đi đâu.
+      </p>
+      <textarea
+        id="text"
+        placeholder="Dán nội dung trang đăng ký vào đây..."
+      ></textarea>
+      <label
+        >Tên tab (không bắt buộc)<input
+          id="tentab"
+          maxlength="80"
+          placeholder="Ví dụ: Phương án 1"
+      /></label>
+      <button id="tao">Tạo thời khóa biểu</button>
+      <div id="tb" role="status"></div>
+    </main>
+    <section id="kq" hidden>
+      <button id="gg">✨ Thêm vào Google Sheet của tôi</button
+      ><button id="chep">📋 Sao chép bảng</button
+      ><button id="tai">⬇️ Tải file Excel (.xlsx)</button>
+      <div id="tt" role="status"></div>
+      <p>
+        Bấm <b>Thêm vào Google Sheet của tôi</b>, chọn tài khoản Google. Lần đầu
+        web tạo file "Thời khóa biểu", các lần sau thêm tab mới vào đúng file
+        đó. Web chỉ được truy cập file do chính nó tạo, không đọc được file khác
+        trong Drive.
+      </p>
+      <div id="xem"></div>
+    </section>
+    <script src="config.js"></script>
+    <script src="https://accounts.google.com/gsi/client" async></script>
+    <script>
+      const GIO = {
+        1: "06:00-06:50",
+        2: "07:00-07:50",
+        3: "08:00-08:50",
+        4: "09:00-09:50",
+        5: "10:00-10:50",
+        6: "11:00-11:50",
+        7: "12:00-12:50",
+        8: "13:00-13:50",
+        9: "14:00-14:50",
+        10: "15:00-15:50",
+        11: "16:00-16:50",
+        12: "17:00-17:50",
+        13: "18:00-18:50",
+        14: "18:50-19:40",
+        15: "19:45-20:35",
+        16: "20:35-21:25",
+      };
+      const THU = [
+        "Thứ 2",
+        "Thứ 3",
+        "Thứ 4",
+        "Thứ 5",
+        "Thứ 6",
+        "Thứ 7",
+        "Chủ nhật",
+      ];
+      // [màu nhạt (lý thuyết), màu đậm (BT/TN)]
+      const MAU = [
+        ["#cfe2ff", "#1d4ed8"],
+        ["#d1f2d9", "#15803d"],
+        ["#ffe0c2", "#c2410c"],
+        ["#ead7ff", "#7e22ce"],
+        ["#ffd6e0", "#be123c"],
+        ["#fff1a8", "#854d0e"],
+        ["#c9f1f1", "#0f766e"],
+        ["#e2e2e2", "#404040"],
+        ["#e6d5c3", "#78350f"],
+        ["#dbe4ff", "#3730a3"],
+      ];
+      const DANH_DAU = "Tạo tự động bởi web TKB";
+
+      /** Chỉ đọc phần "Danh sách đã đăng ký", bỏ qua kết quả tìm kiếm lớp phía trên. */
+      function parseDangKy(text) {
+        text = String(text)
+          .replace(/\r/g, "")
+          .replace(/ /g, " ")
+          .normalize("NFC");
+        const start = text.indexOf("Danh sách đã đăng ký");
+        if (start < 0)
+          throw new Error(
+            'Không thấy "Danh sách đã đăng ký". Hãy nhấn Ctrl+A, Ctrl+C toàn bộ trang rồi dán lại.',
+          );
+        let body = text.slice(start);
+        const end = body.indexOf("Tổng số tín chỉ");
+        const tong = body.match(/Tổng số tín chỉ đăng ký:\s*([\d.]+)/);
+        const soMon = body.match(/Tổng số môn đăng ký:\s*(\d+)/);
+        if (end >= 0) body = body.slice(0, end);
+
+        const mon = [];
+        let cur = null,
+          choNhom = false;
+        body.split("\n").forEach(function (line) {
+          const h = line.match(
+            /^\s*\d+\s*([A-Z]{2}\d{4})\s*-\s*(.+?)\s*(\d+\.\d)\s*$/,
+          );
+          if (h) {
+            cur = {
+              ma: h[1],
+              ten: h[2].replace("khoahọc", "khoa học"),
+              tc: Number(h[3]),
+              nhom: "",
+              buoi: [],
+            };
+            mon.push(cur);
+            return;
+          }
+          if (!cur) return;
+          if (/^\s*Nhóm lớp/.test(line)) {
+            choNhom = true;
+            return;
+          }
+          if (choNhom) {
+            cur.nhom = line.trim().split(/\s+/)[0];
+            choNhom = false;
+            return;
+          }
+          const m = line.match(
+            /^\s*(Thứ\s*[2-7]|Chủ nhật)\s+((?:(?:-|\d{1,2})\s+)+)(\S+)\s+(\d)\s+(?:(x)\s+)?([\d-]{10,})\s*$/i,
+          );
+          if (!m) return;
+          const tiet = (m[2].match(/\d+/g) || []).map(Number);
+          if (!tiet.length) return;
+          const tuan = [];
+          m[6].split("").forEach(function (c, i) {
+            if (c !== "-") tuan.push(i + 1);
+          });
+          const thu = /chủ/i.test(m[1]) ? 6 : Number(m[1].match(/\d/)[0]) - 2;
+          cur.buoi.push({
+            thu: thu,
+            dau: Math.min.apply(null, tiet),
+            cuoi: Math.max.apply(null, tiet),
+            phong: m[3],
+            cs: m[4],
+            tn: !!m[5],
+            tuan: tuan,
+          });
+        });
+        if (!mon.length)
+          throw new Error(
+            "Không đọc được môn nào. Hãy copy trực tiếp từ trang đăng ký (giữ nguyên định dạng).",
+          );
+        return {
+          mon: mon,
+          tong: tong ? Number(tong[1]) : null,
+          soMon: soMon ? Number(soMon[1]) : null,
+        };
+      }
+
+      /** Trùng thật = cùng thứ, giao tiết VÀ giao tuần. */
+      function phanTich(data) {
+        const all = [],
+          canhBao = [];
+        data.mon.forEach(function (m, i) {
+          if (!m.buoi.length)
+            canhBao.push(
+              "ℹ️ " + m.ten + ": không có lịch cố định, không xếp vào bảng.",
+            );
+          m.buoi.forEach(function (b) {
+            all.push(Object.assign({ mon: m, i: i }, b));
+          });
+        });
+        all.sort(function (a, b) {
+          return a.thu - b.thu || a.dau - b.dau;
+        });
+        for (let x = 0; x < all.length; x++)
+          for (let y = x + 1; y < all.length; y++) {
+            const a = all[x],
+              b = all[y];
+            if (a.thu !== b.thu || a.dau > b.cuoi || b.dau > a.cuoi) continue;
+            const chung = a.tuan.filter(function (t) {
+              return b.tuan.indexOf(t) >= 0;
+            });
+            if (chung.length) {
+              a.trung = b.trung = true;
+              canhBao.push(
+                "⚠️ TRÙNG LỊCH " +
+                  THU[a.thu] +
+                  ": " +
+                  a.mon.ten +
+                  " và " +
+                  b.mon.ten +
+                  " (tuần " +
+                  chung.join(", ") +
+                  ")",
+              );
+            }
+          }
+        THU.forEach(function (t, d) {
+          const cs = {};
+          all
+            .filter(function (b) {
+              return b.thu === d;
+            })
+            .forEach(function (b) {
+              cs[b.cs] = 1;
+            });
+          if (Object.keys(cs).length > 1)
+            canhBao.push(
+              "🚌 " +
+                t +
+                " có lớp ở cả 2 cơ sở, nhớ trừ thời gian di chuyển.",
+            );
+        });
+        const tc = data.mon.reduce(function (s, m) {
+          return s + m.tc;
+        }, 0);
+        if (data.soMon !== null && data.soMon !== data.mon.length)
+          canhBao.push(
+            "⚠️ Trang ghi " +
+              data.soMon +
+              " môn nhưng chỉ đọc được " +
+              data.mon.length +
+              ".",
+          );
+        if (data.tong !== null && data.tong !== tc)
+          canhBao.push(
+            "⚠️ Trang ghi " + data.tong + " tín chỉ nhưng đọc được " + tc + ".",
+          );
+        return { all: all, canhBao: canhBao, tc: tc };
+      }
+
+      function veTrang(sh, data, info) {
+        const all = info.all;
+        const maxTiet = Math.max.apply(
+          null,
+          [12].concat(
+            all.map(function (b) {
+              return b.cuoi;
+            }),
+          ),
+        );
+        const soThu = Math.max.apply(
+          null,
+          [5].concat(
+            all.map(function (b) {
+              return b.thu + 1;
+            }),
+          ),
+        );
+
+        // Mỗi thứ tách thành nhiều cột nhỏ nếu có buổi chồng tiết (khác tuần)
+        const lanes = [];
+        for (let d = 0; d < soThu; d++) {
+          const cuoiLane = [];
+          all
+            .filter(function (b) {
+              return b.thu === d;
+            })
+            .forEach(function (b) {
+              let k = 0;
+              while (k < cuoiLane.length && cuoiLane[k] >= b.dau) k++;
+              cuoiLane[k] = b.cuoi;
+              b.lane = k;
+            });
+          lanes.push(Math.max(1, cuoiLane.length));
+        }
+        const cotThu = [];
+        let c = 2;
+        lanes.forEach(function (n) {
+          cotThu.push(c);
+          c += n;
+        });
+        const cotCuoi = c - 1;
+
+        const tongCot = cotCuoi;
+        const rLich = 4; // dòng của tiết 1
+        const rMon = rLich + maxTiet + 1; // tiêu đề danh sách môn
+        const tongDong = rMon + data.mon.length;
+        if (sh.getMaxColumns() < tongCot)
+          sh.insertColumnsAfter(
+            sh.getMaxColumns(),
+            tongCot - sh.getMaxColumns(),
+          );
+        if (sh.getMaxRows() < tongDong)
+          sh.insertRowsAfter(sh.getMaxRows(), tongDong - sh.getMaxRows());
+
+        sh.setHiddenGridlines(true);
+        sh.getRange(1, 1, tongDong, tongCot)
+          .setFontFamily("Roboto")
+          .setFontSize(10)
+          .setVerticalAlignment("middle")
+          .setWrap(true);
+        sh.getRange("A1").setNote(DANH_DAU);
+
+        sh.getRange(1, 1, 1, cotCuoi)
+          .merge()
+          .setValue(
+            "THỜI KHÓA BIỂU  •  " +
+              data.mon.length +
+              " môn  •  " +
+              info.tc +
+              " tín chỉ",
+          )
+          .setFontSize(16)
+          .setFontWeight("bold")
+          .setBackground("#0f172a")
+          .setFontColor("#ffffff")
+          .setHorizontalAlignment("center");
+        sh.getRange(2, 1, 1, cotCuoi)
+          .merge()
+          .setValue(
+            "Màu nhạt = Lý thuyết   |   Màu đậm, chữ trắng = BT/Thí nghiệm   |   Mỗi môn một màu   |   CS1: Lý Thường Kiệt, CS2: Dĩ An",
+          )
+          .setFontSize(9)
+          .setFontColor("#475569")
+          .setHorizontalAlignment("center");
+
+        // Lưới
+        sh.getRange(3, 1).setValue("Tiết");
+        for (let d = 0; d < soThu; d++)
+          sh.getRange(3, cotThu[d], 1, lanes[d]).merge().setValue(THU[d]);
+        sh.getRange(3, 1, 1, cotCuoi)
+          .setFontWeight("bold")
+          .setBackground("#334155")
+          .setFontColor("#ffffff")
+          .setHorizontalAlignment("center");
+        for (let t = 1; t <= maxTiet; t++) {
+          const r = rLich + t - 1;
+          sh.getRange(r, 1)
+            .setValue("Tiết " + t + "\n" + (GIO[t] || ""))
+            .setHorizontalAlignment("center")
+            .setFontSize(9)
+            .setBackground("#f1f5f9");
+          if (t === 7)
+            sh.getRange(r, 2, 1, cotCuoi - 1).setBackground("#f8fafc");
+          sh.setRowHeight(r, 38);
+        }
+        sh.getRange(3, 1, maxTiet + 1, cotCuoi).setBorder(
+          true,
+          true,
+          true,
+          true,
+          false,
+          true,
+          "#cbd5e1",
+          SpreadsheetApp.BorderStyle.SOLID,
+        );
+        for (let d = 0; d < soThu; d++) {
+          sh.getRange(3, cotThu[d], maxTiet + 1, lanes[d]).setBorder(
+            null,
+            true,
+            null,
+            true,
+            null,
+            null,
+            "#64748b",
+            SpreadsheetApp.BorderStyle.SOLID,
+          );
+        }
+
+        all.forEach(function (b) {
+          // Không có buổi nào khác chồng tiết trong ngày => trải hết bề ngang của thứ đó
+          const chong = all.some(function (o) {
+            return (
+              o !== b && o.thu === b.thu && o.dau <= b.cuoi && b.dau <= o.cuoi
+            );
+          });
+          const col = cotThu[b.thu] + (chong ? b.lane : 0);
+          const rong = chong ? 1 : lanes[b.thu];
+          const mau = MAU[b.i % MAU.length];
+          let txt =
+            (b.trung ? "⚠️ TRÙNG\n" : "") +
+            b.mon.ten +
+            (b.tn ? " (BT/TN)" : "") +
+            "\n" +
+            b.phong +
+            " • CS" +
+            b.cs +
+            " • " +
+            b.mon.nhom;
+          if (b.tn) txt += "\nTuần " + b.tuan.join(", ");
+          const o = sh.getRange(
+            rLich + b.dau - 1,
+            col,
+            b.cuoi - b.dau + 1,
+            rong,
+          );
+          o.merge()
+            .setValue(txt)
+            .setHorizontalAlignment("center")
+            .setFontWeight("bold")
+            .setBackground(b.tn ? mau[1] : mau[0])
+            .setFontColor(b.tn ? "#ffffff" : "#111827")
+            .setBorder(
+              true,
+              true,
+              true,
+              true,
+              null,
+              null,
+              b.trung ? "#dc2626" : mau[1],
+              SpreadsheetApp.BorderStyle.SOLID_MEDIUM,
+            );
+        });
+
+        // Danh sách môn (chú giải)
+        sh.getRange(rMon, 1, 1, cotCuoi)
+          .setBackground("#334155")
+          .setFontColor("#ffffff")
+          .setFontWeight("bold");
+        sh.getRange(rMon, 1).setValue("Mã MH");
+        sh.getRange(rMon, 2, 1, cotCuoi - 1)
+          .merge()
+          .setValue("Tên môn  •  Nhóm  •  Số tín chỉ");
+        data.mon.forEach(function (m, i) {
+          const r = rMon + 1 + i,
+            mau = MAU[i % MAU.length];
+          sh.getRange(r, 1)
+            .setValue(m.ma)
+            .setBackground(mau[1])
+            .setFontColor("#ffffff")
+            .setFontWeight("bold")
+            .setHorizontalAlignment("center");
+          sh.getRange(r, 2, 1, cotCuoi - 1)
+            .merge()
+            .setValue(m.ten + "  •  " + m.nhom + "  •  " + m.tc + " TC")
+            .setBackground(mau[0]);
+          sh.setRowHeight(r, 24);
+        });
+
+        sh.setColumnWidth(1, 90);
+        lanes.forEach(function (n, d) {
+          for (let k = 0; k < n; k++)
+            sh.setColumnWidth(cotThu[d] + k, n > 1 ? Math.round(240 / n) : 150);
+        });
+        sh.setRowHeight(1, 36);
+        sh.setFrozenRows(3);
+      }
+
+      const SpreadsheetApp = { BorderStyle: {} };
+
+      // Bảng ảo: veTrang ghi vào đây, sau đó xuất ra HTML hoặc Excel
+      function bangAo() {
+        const s = { o: {}, gop: [], rong: {}, cao: {}, soDong: 0, soCot: 0 };
+        const o = (r, c) => s.o[r + "," + c] || (s.o[r + "," + c] = {});
+        s.getRange = function (r, c, nr, nc) {
+          if (typeof r === "string") {
+            r = 1;
+            c = 1;
+          }
+          nr = nr || 1;
+          nc = nc || 1;
+          s.soDong = Math.max(s.soDong, r + nr - 1);
+          s.soCot = Math.max(s.soCot, c + nc - 1);
+          const moi = (p, v) => {
+            for (let i = r; i < r + nr; i++)
+              for (let j = c; j < c + nc; j++) o(i, j)[p] = v;
+            return api;
+          };
+          const api = {
+            setValue: (v) => {
+              o(r, c).v = v;
+              return api;
+            },
+            merge: () => {
+              if (nr * nc > 1) s.gop.push({ r, c, nr, nc });
+              return api;
+            },
+            setBackground: (v) => moi("bg", v),
+            setFontColor: (v) => moi("fc", v),
+            setFontSize: (v) => moi("fs", v),
+            setFontWeight: (v) => moi("fw", v),
+            setHorizontalAlignment: (v) => moi("ha", v),
+            setNote: () => api,
+            setFontFamily: () => api,
+            setVerticalAlignment: () => api,
+            setWrap: () => api,
+            setNumberFormat: () => api,
+            setBorder: () => api,
+          };
+          return api;
+        };
+        s.getMaxColumns = s.getMaxRows = () => 1000;
+        s.insertColumnsAfter =
+          s.insertRowsAfter =
+          s.setHiddenGridlines =
+          s.setFrozenRows =
+            () => {};
+        s.setColumnWidth = (c, w) => {
+          s.rong[c] = w;
+        };
+        s.setRowHeight = (r, h) => {
+          s.cao[r] = h;
+        };
+        return s;
+      }
+      const esc = (v) =>
+        String(v).replace(
+          /[&<>"]/g,
+          (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+        );
+
+      function raHTML(s) {
+        let h =
+          '<table style="border-collapse:collapse;table-layout:fixed;width:0;font-family:Roboto,Arial"><colgroup>';
+        for (let c = 1; c <= s.soCot; c++)
+          h +=
+            '<col width="' +
+            (s.rong[c] || 100) +
+            '" style="width:' +
+            (s.rong[c] || 100) +
+            'px">';
+        h += "</colgroup>";
+        // Tra ô gộp O(1): ô gốc -> vùng gộp, ô bị che -> false
+        const gop = {};
+        s.gop.forEach((m) => {
+          for (let i = m.r; i < m.r + m.nr; i++)
+            for (let j = m.c; j < m.c + m.nc; j++)
+              gop[i + "," + j] = i === m.r && j === m.c ? m : false;
+        });
+        for (let r = 1; r <= s.soDong; r++) {
+          h += '<tr style="height:' + (s.cao[r] || 24) + 'px">';
+          for (let c = 1; c <= s.soCot; c++) {
+            const m = gop[r + "," + c];
+            if (m === false) continue;
+            const x = s.o[r + "," + c] || {};
+            h +=
+              "<td" +
+              (m ? ' rowspan="' + m.nr + '" colspan="' + m.nc + '"' : "") +
+              ' style="border:1px solid #cbd5e1;padding:1px 3px;overflow:hidden;vertical-align:middle;background-color:' +
+              (x.bg || "#ffffff") +
+              ";color:" +
+              (x.fc || "#111827") +
+              ";font-size:" +
+              (x.fs || 10) +
+              "pt;font-weight:" +
+              (x.fw || "normal") +
+              ";text-align:" +
+              (x.ha || "left") +
+              '">' +
+              esc(x.v === undefined ? "" : x.v).replace(/\n/g, "<br>") +
+              "</td>";
+          }
+          h += "</tr>";
+        }
+        return h + "</table>";
+      }
+
+      // ExcelJS ~1 MB: chỉ tải khi người dùng sắp bấm nút tải Excel
+      let excelJS = null;
+      function taiExcelJS() {
+        excelJS =
+          excelJS ||
+          new Promise((ok, loi) => {
+            const s = document.createElement("script");
+            s.src =
+              "https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js";
+            s.integrity =
+              "sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz";
+            s.crossOrigin = "anonymous";
+            s.onload = () => ok(window.ExcelJS);
+            s.onerror = () => {
+              excelJS = null;
+              s.remove();
+              loi(new Error("Không tải được thư viện Excel."));
+            };
+            document.head.appendChild(s);
+          });
+        return excelJS;
+      }
+
+      async function raExcel(s) {
+        const ExcelJS = await taiExcelJS();
+        const wb = new ExcelJS.Workbook();
+        const ws = wb.addWorksheet("TKB", {
+          views: [{ state: "frozen", ySplit: 3, showGridLines: false }],
+        });
+        const argb = (h) => ({ argb: "FF" + h.slice(1).toUpperCase() });
+        const vien = { style: "thin", color: argb("#cbd5e1") };
+        for (let c = 1; c <= s.soCot; c++)
+          ws.getColumn(c).width = (s.rong[c] || 100) / 7;
+        for (let r = 1; r <= s.soDong; r++) {
+          ws.getRow(r).height = (s.cao[r] || 24) * 0.75;
+          for (let c = 1; c <= s.soCot; c++) {
+            const x = s.o[r + "," + c] || {},
+              cell = ws.getCell(r, c);
+            if (x.v !== undefined) cell.value = x.v;
+            cell.font = {
+              name: "Roboto",
+              size: x.fs || 10,
+              bold: x.fw === "bold",
+              color: argb(x.fc || "#111827"),
+            };
+            cell.alignment = {
+              vertical: "middle",
+              horizontal: x.ha || "left",
+              wrapText: true,
+            };
+            if (x.bg)
+              cell.fill = {
+                type: "pattern",
+                pattern: "solid",
+                fgColor: argb(x.bg),
+              };
+            cell.border = { top: vien, left: vien, bottom: vien, right: vien };
+          }
+        }
+        s.gop.forEach((m) =>
+          ws.mergeCells(m.r, m.c, m.r + m.nr - 1, m.c + m.nc - 1),
+        );
+        return wb.xlsx.writeBuffer();
+      }
+
+      const $ = (id) => document.getElementById(id);
+      let bang = null,
+        bangHTML = "",
+        luu = null;
+      if (window.claude && window.claude.use)
+        window.claude.use("downloads").then((d) => {
+          luu = d;
+        });
+
+      $("tao").onclick = () => {
+        $("tb").textContent = "";
+        $("tt").textContent = "";
+        try {
+          const data = parseDangKy($("text").value),
+            info = phanTich(data);
+          bang = bangAo();
+          veTrang(bang, data, info);
+          bangHTML = raHTML(bang);
+          $("xem").innerHTML = bangHTML;
+          $("kq").hidden = false;
+          $("tb").innerText = [
+            "✅ Đọc được " + data.mon.length + " môn, " + info.tc + " tín chỉ.",
+          ]
+            .concat(info.canhBao)
+            .join("\n");
+        } catch (e) {
+          $("kq").hidden = true;
+          $("tb").textContent = "❌ " + e.message;
+        }
+      };
+
+      $("chep").onclick = () => {
+        const ghi = (e) => {
+          e.clipboardData.setData("text/html", bangHTML);
+          e.clipboardData.setData("text/plain", $("xem").innerText);
+          e.preventDefault();
+        };
+        document.addEventListener("copy", ghi);
+        const ok = document.execCommand("copy");
+        document.removeEventListener("copy", ghi);
+        $("tt").textContent = ok
+          ? "✅ Đã sao chép. Dán vào ô A1 của Google Sheets."
+          : "❌ Trình duyệt chặn sao chép, hãy dùng nút tải Excel.";
+      };
+
+      // Bắt đầu tải thư viện ngay khi rê chuột / chạm / focus vào nút
+      ["pointerenter", "touchstart", "focus"].forEach((ev) =>
+        $("tai").addEventListener(ev, () => taiExcelJS().catch(() => {}), {
+          once: true,
+          passive: true,
+        }),
+      );
+
+      $("tai").onclick = async () => {
+        $("tt").textContent = "⏳ Đang chuẩn bị file...";
+        try {
+          const blob = new Blob([await raExcel(bang)], {
+            type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          });
+          if (luu)
+            await luu.save({ filename: "ThoiKhoaBieu.xlsx", data: blob });
+          else {
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = "ThoiKhoaBieu.xlsx";
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+          }
+          $("tt").textContent = "✅ Đã tải file ThoiKhoaBieu.xlsx.";
+        } catch (e) {
+          $("tt").textContent =
+            "❌ Chưa tải được file. Hãy dùng nút Sao chép bảng.";
+        }
+      };
+
+      // Client ID lấy từ config.js (sinh ra từ .env bằng: node scripts/build-config.mjs)
+      const CLIENT_ID =
+        (window.APP_CONFIG && window.APP_CONFIG.googleClientId) || "";
+
+      const mauRGB = (h) => ({
+        red: parseInt(h.slice(1, 3), 16) / 255,
+        green: parseInt(h.slice(3, 5), 16) / 255,
+        blue: parseInt(h.slice(5, 7), 16) / 255,
+      });
+
+      // Chuyển bảng ảo thành dữ liệu cho Google Sheets API
+      function raSheet(s) {
+        const vien = { style: "SOLID", color: mauRGB("#cbd5e1") };
+        const rows = [];
+        for (let r = 1; r <= s.soDong; r++) {
+          const values = [];
+          for (let c = 1; c <= s.soCot; c++) {
+            const x = s.o[r + "," + c] || {};
+            const o = {
+              userEnteredFormat: {
+                backgroundColor: mauRGB(x.bg || "#ffffff"),
+                textFormat: {
+                  fontFamily: "Roboto",
+                  fontSize: x.fs || 10,
+                  bold: x.fw === "bold",
+                  foregroundColor: mauRGB(x.fc || "#111827"),
+                },
+                horizontalAlignment: (x.ha || "left").toUpperCase(),
+                verticalAlignment: "MIDDLE",
+                wrapStrategy: "WRAP",
+                borders: { top: vien, bottom: vien, left: vien, right: vien },
+              },
+            };
+            if (typeof x.v === "number")
+              o.userEnteredValue = { numberValue: x.v };
+            else if (x.v !== undefined)
+              o.userEnteredValue = { stringValue: x.v };
+            values.push(o);
+          }
+          rows.push({ values });
+        }
+        const kich = (dim, n, lay) =>
+          Array.from({ length: n }, (_, i) => ({
+            pixelSize: lay[i + 1] || (dim === "cot" ? 100 : 24),
+          }));
+        return {
+          properties: { title: "Thời khóa biểu", locale: "vi_VN" },
+          sheets: [
+            {
+              properties: {
+                sheetId: 0,
+                title: "TKB",
+                gridProperties: {
+                  rowCount: s.soDong,
+                  columnCount: s.soCot,
+                  frozenRowCount: 3,
+                  hideGridlines: true,
+                },
+              },
+              data: [
+                {
+                  startRow: 0,
+                  startColumn: 0,
+                  rowData: rows,
+                  rowMetadata: kich("dong", s.soDong, s.cao),
+                  columnMetadata: kich("cot", s.soCot, s.rong),
+                },
+              ],
+              merges: s.gop.map((m) => ({
+                sheetId: 0,
+                startRowIndex: m.r - 1,
+                endRowIndex: m.r - 1 + m.nr,
+                startColumnIndex: m.c - 1,
+                endColumnIndex: m.c - 1 + m.nc,
+              })),
+            },
+          ],
+        };
+      }
+
+      let tokenClient = null;
+      function baoLoi(msg) {
+        $("tt").textContent = "❌ " + msg;
+        $("gg").disabled = false;
+      }
+
+      async function goiAPI(token, url, body) {
+        const res = await fetch(url, {
+          method: body ? "POST" : "GET",
+          headers: Object.assign(
+            { Authorization: "Bearer " + token },
+            body ? { "Content-Type": "application/json" } : {},
+          ),
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        const kq = await res.json();
+        if (!res.ok)
+          throw new Error((kq.error && kq.error.message) || res.status);
+        return kq;
+      }
+
+      // Quyền drive.file chỉ nhìn thấy file do web này tạo, nên kết quả chính là file TKB cũ
+      async function timFileCu(token) {
+        const q =
+          "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false";
+        const kq = await goiAPI(
+          token,
+          "https://www.googleapis.com/drive/v3/files?orderBy=createdTime desc&pageSize=1&fields=files(id)&q=" +
+            encodeURIComponent(q),
+        );
+        return kq.files.length ? kq.files[0].id : null;
+      }
+
+      function tenTab(daCo) {
+        const d = new Date(),
+          hai = (n) => String(n).padStart(2, "0");
+        const goc =
+          $("tentab").value.trim() ||
+          "TKB " +
+            hai(d.getDate()) +
+            "-" +
+            hai(d.getMonth() + 1) +
+            " " +
+            hai(d.getHours()) +
+            "h" +
+            hai(d.getMinutes());
+        const dung = daCo.map((t) => t.toLowerCase());
+        let ten = goc,
+          n = 2;
+        while (dung.includes(ten.toLowerCase())) ten = goc + " (" + n++ + ")";
+        return ten;
+      }
+
+      // Các lệnh để thêm một tab mới vào file đã có
+      function lenhThemTab(s, id, ten) {
+        const sheet = raSheet(s).sheets[0],
+          data = sheet.data[0];
+        const kich = (dimension, list) =>
+          list.map((x, i) => ({
+            updateDimensionProperties: {
+              range: { sheetId: id, dimension, startIndex: i, endIndex: i + 1 },
+              properties: x,
+              fields: "pixelSize",
+            },
+          }));
+        return [
+          {
+            addSheet: {
+              properties: Object.assign({}, sheet.properties, {
+                sheetId: id,
+                title: ten,
+                index: 0,
+              }),
+            },
+          },
+          {
+            updateCells: {
+              start: { sheetId: id, rowIndex: 0, columnIndex: 0 },
+              rows: data.rowData,
+              fields: "userEnteredValue,userEnteredFormat",
+            },
+          },
+        ].concat(
+          kich("COLUMNS", data.columnMetadata),
+          kich("ROWS", data.rowMetadata),
+          sheet.merges.map((m) => ({
+            mergeCells: {
+              range: Object.assign({}, m, { sheetId: id }),
+              mergeType: "MERGE_ALL",
+            },
+          })),
+        );
+      }
+
+      async function guiLenGoogle(token) {
+        try {
+          const API = "https://sheets.googleapis.com/v4/spreadsheets";
+          const fileId = await timFileCu(token);
+          let url, gid, ten;
+          if (fileId) {
+            const file = await goiAPI(
+              token,
+              API +
+                "/" +
+                fileId +
+                "?fields=spreadsheetUrl,sheets.properties(sheetId,title)",
+            );
+            ten = tenTab(file.sheets.map((x) => x.properties.title));
+            gid =
+              (Math.max(...file.sheets.map((x) => x.properties.sheetId || 0)) %
+                2000000000) +
+              1;
+            await goiAPI(token, API + "/" + fileId + ":batchUpdate", {
+              requests: lenhThemTab(bang, gid, ten),
+            });
+            url = file.spreadsheetUrl;
+          } else {
+            const body = raSheet(bang);
+            gid = 0;
+            ten = body.sheets[0].properties.title = tenTab([]);
+            url = (await goiAPI(token, API, body)).spreadsheetUrl;
+          }
+          const a = document.createElement("a");
+          a.href = url.split("#")[0] + "#gid=" + gid;
+          a.target = "_blank";
+          a.rel = "noopener";
+          a.textContent = '✅ Đã thêm tab "' + ten + '". Bấm vào đây để mở';
+          $("tt").replaceChildren(a);
+          $("gg").disabled = false;
+        } catch (e) {
+          baoLoi("Không tạo được: " + e.message);
+        }
+      }
+
+      $("gg").onclick = () => {
+        if (!CLIENT_ID)
+          return baoLoi(
+            "Chủ web chưa cấu hình Google Client ID (thiếu config.js).",
+          );
+        if (!window.google || !google.accounts)
+          return baoLoi("Chưa tải được thư viện Google, thử tải lại trang.");
+        tokenClient =
+          tokenClient ||
+          google.accounts.oauth2.initTokenClient({
+            client_id: CLIENT_ID,
+            scope: "https://www.googleapis.com/auth/drive.file",
+            callback: (r) =>
+              r.access_token
+                ? guiLenGoogle(r.access_token)
+                : baoLoi("Bạn chưa cấp quyền."),
+            error_callback: () =>
+              baoLoi("Cửa sổ đăng nhập bị đóng hoặc bị chặn."),
+          });
+        $("gg").disabled = true;
+        $("tt").textContent = "⏳ Đang tạo...";
+        tokenClient.requestAccessToken();
+      };
+    </script>
+  </body>
+</html>
