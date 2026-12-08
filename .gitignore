@@ -1,3 +1,7 @@
 # Local config (generated from .env)
 .env
 config.js
+
+# Build output
+dist/
+.vercel/

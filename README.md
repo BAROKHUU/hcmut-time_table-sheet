@@ -35,7 +35,16 @@ Requirements: Node.js 20.12 or newer (only used to generate the config file).
    ```
    Then open http://localhost:8000.
 
-When you deploy, upload `config.js` together with `index.html`.
+## Deploy to Vercel
+
+`vercel.json` is already set up: Vercel runs `node scripts/build-config.mjs dist` and serves the `dist/` folder.
+
+1. Import the repo in Vercel (no framework preset needed).
+2. In **Project Settings → Environment Variables**, add `GOOGLE_CLIENT_ID` with your client ID.
+3. Deploy. If you add or change the variable later, redeploy so it takes effect.
+4. In Google Cloud Console, add your Vercel URL (e.g. `https://your-app.vercel.app`) to **Authorized JavaScript origins**.
+
+Google sign-in only works on origins you list, so preview deployments (random URLs) will not be able to sign in unless you add them too.
 
 ## About the client ID
 
@@ -47,6 +56,7 @@ The app only asks for the `drive.file` scope, so it can only see files it create
 
 ```
 index.html                 The whole app (UI, parser, exporters)
-scripts/build-config.mjs   Reads .env and writes config.js
+scripts/build-config.mjs   Writes config.js (or dist/ for deploy) from GOOGLE_CLIENT_ID
+vercel.json                Vercel build settings
 .env.example               Template for .env
 ```

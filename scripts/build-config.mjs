@@ -1,18 +1,23 @@
-// Reads .env and writes config.js, which index.html loads in the browser.
-// Usage: node scripts/build-config.mjs
-import { existsSync, writeFileSync } from "node:fs";
+// Writes config.js from GOOGLE_CLIENT_ID (read from .env or the environment).
+//
+// Usage:
+//   node scripts/build-config.mjs        -> writes ./config.js (local dev)
+//   node scripts/build-config.mjs dist   -> writes dist/index.html + dist/config.js (deploy)
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const envPath = join(root, ".env");
+const outDir = process.argv[2] ? resolve(root, process.argv[2]) : root;
 
+// On Vercel there is no .env file: the variable comes from Project Settings.
 if (existsSync(envPath)) process.loadEnvFile(envPath);
 
 const clientId = (process.env.GOOGLE_CLIENT_ID || "").trim();
 if (!clientId) {
   console.error(
-    "Missing GOOGLE_CLIENT_ID. Copy .env.example to .env and fill it in.",
+    "Missing GOOGLE_CLIENT_ID. Set it in .env (local) or in your host's environment variables.",
   );
   process.exit(1);
 }
@@ -29,5 +34,9 @@ const output = [
   "",
 ].join("\n");
 
-writeFileSync(join(root, "config.js"), output);
-console.log("Wrote config.js");
+mkdirSync(outDir, { recursive: true });
+if (outDir !== root) {
+  copyFileSync(join(root, "index.html"), join(outDir, "index.html"));
+}
+writeFileSync(join(outDir, "config.js"), output);
+console.log(`Wrote ${outDir === root ? "config.js" : `${process.argv[2]}/`}`);
